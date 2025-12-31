@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PredictMarket - Modern Prediction Trading</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="loginScreen" class="login-screen">
+        <div class="login-title">🎯 PredictMarket</div>
+        
+        <div class="tab-buttons">
+            <button class="tab-btn active" data-tab="login">Login</button>
+            <button class="tab-btn" data-tab="signup">Sign Up</button>
+        </div>
+
+        <!-- Login Form -->
+        <div id="loginForm">
+            <div class="form-group">
+                <label class="form-label">Username</label>
+                <input type="text" id="loginUsername" class="form-input" placeholder="Enter your username" autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" id="loginPassword" class="form-input" placeholder="Enter your password" autocomplete="current-password">
+            </div>
+            <button class="modal-btn modal-btn-primary" id="loginBtn">Sign In</button>
+        </div>
+
+        <!-- Signup Form -->
+        <div id="signupForm" style="display: none;">
+            <div class="form-group">
+                <label class="form-label">Username</label>
+                <input type="text" id="signupUsername" class="form-input" placeholder="Choose a username" autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Password</label>
+                <input type="password" id="signupPassword" class="form-input" placeholder="Create a password" autocomplete="new-password">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Starting Balance ($)</label>
+                <input type="number" id="signupBalance" class="form-input" placeholder="10000" value="10000" min="100" step="100">
+            </div>
+            <div class="form-group">
+                <div class="checkbox-group">
+                    <input type="checkbox" id="isAdmin">
+                    <label class="form-label" style="margin: 0;">Admin Account</label>
+                </div>
+            </div>
+            <button class="modal-btn modal-btn-primary" id="signupBtn">Create Account</button>
+        </div>
+    </div>
+
+    <!-- Main App Screen -->
+    <div id="appScreen" style="display: none;">
+        <div class="container">
+            <!-- Header -->
+            <div class="header">
+                <div class="logo">🎯 PredictMarket</div>
+                <div class="user-info">
+                    <div class="username" onclick="App.showHistory()">
+                        <span id="currentUsername"></span>
+                        <span id="adminBadge" class="admin-badge" style="display: none;">ADMIN</span>
+                    </div>
+                    <div class="balance">
+                        Balance: <span class="balance-amount">$<span id="balance">0</span></span>
+                    </div>
+                    <button class="logout-btn" id="logoutBtn">Logout</button>
+                </div>
+            </div>
+
+            <!-- Admin Controls -->
+            <div id="adminControls" class="admin-controls" style="display: none;">
+                <div class="admin-title">⚙️ Admin Controls</div>
+                
+                <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px;">
+                    <button class="create-market-btn" id="createMarketBtn">✨ Create New Market</button>
+                    <button class="create-market-btn" onclick="App.openGlobalTransactionsViewer()" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);">📊 View All Transactions</button>
+                </div>
+
+                <!-- Delete User Section -->
+                <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <input type="text" id="deleteUsername" class="form-input" placeholder="Enter username to delete" style="width: 200px;">
+                    <button class="create-market-btn" style="background: linear-gradient(135deg, #f87171 0%, #b91c1c 100%);" 
+                        onclick="App.deleteUser(document.getElementById('deleteUsername').value)">
+                        🗑️ Delete User
+                    </button>
+                </div>
+            </div>
+            
+            <!-- User Controls -->
+            <div class="user-controls">
+                <button class="deposit-btn" onclick="App.openDepositModal()">💰 Deposit Funds</button>
+                <button class="deposit-btn" onclick="App.openWithdrawModal()">💸 Withdraw Funds</button>
+                <button class="deposit-btn" onclick="App.openTransactionsViewer()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">📜 Transaction History</button>
+            </div>
+
+            <!-- Markets Grid -->
+            <div id="marketsView" style="display: block;">
+                <!-- Search Bar -->
+                <div style="background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); border-radius: 16px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); border: 1px solid rgba(255, 255, 255, 0.6);">
+                    <div style="position: relative; margin-bottom: 16px;">
+                        <input type="text" 
+                               id="marketSearch" 
+                               class="form-input" 
+                               placeholder="🔍 Search markets by title, description, or options..."
+                               style="padding-left: 16px; padding-right: 100px; font-size: 15px;"
+                               onkeyup="Markets.handleSearch(this.value)">
+                        <button onclick="Markets.clearSearch()" 
+                                id="clearSearchBtn"
+                                style="position: absolute; right: 12px; top: 50%; transform: translateY(-50%); padding: 8px 16px; background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; color: #6b7280; transition: all 0.2s;"
+                                onmouseover="this.style.background='#e5e7eb'"
+                                onmouseout="this.style.background='#f3f4f6'">
+                            Clear
+                        </button>
+                    </div>
+                    
+                    <!-- Status Filters -->
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="status-filter-btn active" onclick="Markets.setStatusFilter('all')"
+                                style="padding: 8px 16px; border: 2px solid #e5e7eb; background: white; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: #6b7280; transition: all 0.2s;">
+                            All Markets
+                        </button>
+                        <button class="status-filter-btn" onclick="Markets.setStatusFilter('active')"
+                                style="padding: 8px 16px; border: 2px solid #e5e7eb; background: white; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: #6b7280; transition: all 0.2s;">
+                            🟢 Active
+                        </button>
+                        <button class="status-filter-btn" onclick="Markets.setStatusFilter('resolved')"
+                                style="padding: 8px 16px; border: 2px solid #e5e7eb; background: white; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: #6b7280; transition: all 0.2s;">
+                            ✓ Resolved
+                        </button>
+                        <button class="status-filter-btn" onclick="Markets.setStatusFilter('expired')"
+                                style="padding: 8px 16px; border: 2px solid #e5e7eb; background: white; border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: #6b7280; transition: all 0.2s;">
+                            ⏰ Expired
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="markets" id="markets"></div>
+                
+                <!-- Positions Summary -->
+                <div id="positions" style="margin-top: 20px;"></div>
+            </div>
+
+            <!-- History View -->
+            <div id="historyView" style="display: none;">
+                <div class="history-container">
+                    <button class="back-btn" onclick="App.showMarkets()">← Back to Markets</button>
+                    
+                    <div style="background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(10px); border-radius: 20px; padding: 32px; box-shadow: 0 8px 32px rgba(0,0,0,0.08); border: 1px solid rgba(255, 255, 255, 0.6);">
+                        <div style="font-size: 28px; font-weight: 800; color: #1f2937; margin-bottom: 24px; letter-spacing: -0.5px;">
+                            📊 Trading History
+                        </div>
+
+                        <!-- Stats Summary -->
+                        <div class="history-stats" id="historyStats"></div>
+
+                        <!-- Filters -->
+                        <div class="history-filters">
+                            <button class="filter-btn active" onclick="App.filterHistory('all')">All</button>
+                            <button class="filter-btn" onclick="App.filterHistory('wins')">Wins</button>
+                            <button class="filter-btn" onclick="App.filterHistory('losses')">Losses</button>
+                        </div>
+
+                        <!-- History List -->
+                        <div class="history-list" id="historyList"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Trade Modal -->
+    <div class="modal" id="tradeModal">
+        <div class="modal-content">
+            <div class="modal-title" id="modalTitle">💰 Place Order</div>
+            <div id="modalBody"></div>
+            <button class="modal-btn modal-btn-primary" id="confirmTradeBtn">Confirm Trade</button>
+            <button class="modal-btn modal-btn-secondary" id="cancelTradeBtn">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Create Market Modal -->
+    <div class="modal" id="createMarketModal">
+        <div class="modal-content">
+            <div class="modal-title">✨ Create New Market</div>
+            
+            <div class="form-group">
+                <label class="form-label">Market Question</label>
+                <input type="text" id="newMarketTitle" class="form-input" placeholder="Will Bitcoin reach $100k by end of year?">
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <textarea id="newMarketDesc" class="form-textarea" placeholder="Provide detailed context and resolution criteria for this market..."></textarea>
+            </div>
+            
+            <div class="form-group">
+                <label class="form-label">Market Type</label>
+                <select id="marketType" class="form-input">
+                    <option value="binary">Binary (Yes/No)</option>
+                    <option value="multiple">Multiple Choice</option>
+                </select>
+            </div>
+            
+            <!-- Binary Options -->
+            <div id="binaryOptions">
+                <div class="form-group">
+                    <label class="form-label">Initial YES Price (¢)</label>
+                    <input type="number" id="newMarketPrice" class="form-input" placeholder="50" min="1" max="99" value="50">
+                    <small style="color: #6b7280; font-size: 12px; display: block; margin-top: 4px;">
+                        Price represents the probability (50¢ = 50% chance)
+                    </small>
+                </div>
+            </div>
+            
+            <!-- Multiple Choice Options -->
+            <div id="multipleOptions" style="display: none;">
+                <div class="options-builder">
+                    <label class="form-label">Market Options</label>
+                    <div id="optionsList">
+                        <div class="option-builder-item">
+                            <input type="text" class="form-input option-name-input" placeholder="Option name">
+                            <input type="number" class="form-input option-price-input" placeholder="¢" min="1" max="99" value="33">
+                        </div>
+                    </div>
+                    <button class="add-option-btn" id="addOptionBtn">+ Add Another Option</button>
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <div class="checkbox-group">
+                    <input type="checkbox" id="hasEndTime">
+                    <label class="form-label" style="margin: 0;">⏰ Set Market End Time</label>
+                </div>
+            </div>
+            
+            <div class="form-group" id="endTimeGroup" style="display: none;">
+                <label class="form-label">Market Closes On</label>
+                <input type="datetime-local" id="endTime" class="form-input">
+                <small style="color: #6b7280; font-size: 12px; display: block; margin-top: 4px;">
+                    Trading will be disabled after this time
+                </small>
+            </div>
+            
+            <button class="modal-btn modal-btn-primary" id="createMarketConfirmBtn">🚀 Create Market</button>
+            <button class="modal-btn modal-btn-secondary" id="cancelCreateBtn">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/storage.js"></script>
+    <script src="js/charts.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/orderbook.js"></script>
+    <script src="js/markets.js"></script>
+    <script src="js/trading.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

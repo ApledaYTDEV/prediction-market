@@ -1,0 +1,15 @@
+{
+  "markets": [],
+  "accounts": {
+    "admin": {
+      "username": "admin",
+      "password": "admin123",
+      "balance": 1000000,
+      "isAdmin": true,
+      "positions": [],
+      "transactions": [],
+      "profilePicture": "👑",
+      "openOrders": []
+    }
+  }
+}
