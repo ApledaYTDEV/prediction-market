@@ -1,8 +1,18 @@
-const API_URL = 'http://localhost:3000/api'; // ✅ This is correct
+// Add this to your HTML: <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+
+const API_URL = window.location.hostname === 'localhost' 
+    ? 'http://localhost:3000/api' 
+    : `${window.location.origin}/api`;
+
+const WS_URL = window.location.hostname === 'localhost'
+    ? 'http://localhost:3000'
+    : window.location.origin;
 
 const Storage = {
     STORAGE_KEY: 'predictionMarketData',
     useServer: true,
+    socket: null,
+    listeners: new Map(),
     
     PROFILE_PICTURES: [
         '👤', '😊', '😎', '🤓', '🥳', '😇', '🤠', '🥷', 
@@ -14,6 +24,92 @@ const Storage = {
         '👑', '💪', '🧠', '❤️', '🍀', '🎲', '🃏', '♠️'
     ],
 
+    // Initialize WebSocket connection
+    initWebSocket() {
+        if (this.socket) return;
+        
+        try {
+            this.socket = io(WS_URL, {
+                transports: ['websocket', 'polling'],
+                reconnection: true,
+                reconnectionDelay: 1000,
+                reconnectionAttempts: 5
+            });
+
+            this.socket.on('connect', () => {
+                console.log('🔌 WebSocket connected');
+            });
+
+            this.socket.on('disconnect', () => {
+                console.log('🔌 WebSocket disconnected');
+            });
+
+            // Listen for market updates from other users
+            this.socket.on('marketUpdated', (marketId) => {
+                console.log('📊 Market updated by another user:', marketId);
+                this.notifyListeners('marketUpdate', marketId);
+            });
+
+            this.socket.on('marketsUpdated', () => {
+                console.log('📊 All markets updated');
+                this.notifyListeners('marketsUpdate');
+            });
+
+            // Listen for account updates
+            this.socket.on('accountUpdated', (username) => {
+                console.log('👤 Account updated:', username);
+                this.notifyListeners('accountUpdate', username);
+            });
+
+            // Listen for new comments
+            this.socket.on('commentAdded', ({ marketId, comment }) => {
+                console.log('💬 New comment on market:', marketId);
+                this.notifyListeners('commentAdded', { marketId, comment });
+            });
+
+            this.socket.on('dataReset', () => {
+                console.log('🔄 Data reset by admin');
+                this.notifyListeners('dataReset');
+            });
+
+        } catch (error) {
+            console.error('Failed to initialize WebSocket:', error);
+        }
+    },
+
+    // Subscribe to real-time updates
+    subscribe(event, callback) {
+        if (!this.listeners.has(event)) {
+            this.listeners.set(event, new Set());
+        }
+        this.listeners.get(event).add(callback);
+        
+        // Initialize socket if not already done
+        if (!this.socket) {
+            this.initWebSocket();
+        }
+    },
+
+    // Unsubscribe from updates
+    unsubscribe(event, callback) {
+        if (this.listeners.has(event)) {
+            this.listeners.get(event).delete(callback);
+        }
+    },
+
+    // Notify all listeners
+    notifyListeners(event, data) {
+        if (this.listeners.has(event)) {
+            this.listeners.get(event).forEach(callback => {
+                try {
+                    callback(data);
+                } catch (error) {
+                    console.error('Error in listener:', error);
+                }
+            });
+        }
+    },
+
     getProfilePictures() {
         return this.PROFILE_PICTURES;
     },
@@ -24,6 +120,8 @@ const Storage = {
             const response = await fetch(`${API_URL}/health`, {
                 signal: AbortSignal.timeout(2000)
             });
+            const data = await response.json();
+            console.log('✅ Server health:', data);
             return response.ok;
         } catch (error) {
             console.warn('Server unavailable, using localStorage');
@@ -31,7 +129,7 @@ const Storage = {
         }
     },
 
-    // LocalStorage fallback methods
+    // LocalStorage fallback methods (same as before)
     loadData() {
         try {
             const stored = localStorage.getItem(this.STORAGE_KEY);
@@ -71,59 +169,15 @@ const Storage = {
                     resolvedMarketsSinceLastLogin: []
                 }
             },
-            markets: [
-                {
-                    id: 1,
-                    title: "Will Bitcoin hit $150k by EOY 2025?",
-                    description: "Bitcoin reaching $150,000 by December 31, 2025",
-                    type: "binary",
-                    endTime: new Date('2025-12-31T23:59:59').getTime(),
-                    options: [
-                        { 
-                            name: "Yes", 
-                            yesPrice: 42, 
-                            noPrice: 58, 
-                            volume: 0, 
-                            priceHistory: [[now, 42]],
-                            liquidity: { yes: 1000, no: 1000 }
-                        }
-                    ],
-                    resolved: false,
-                    totalVolume: 0,
-                    payouts: [],
-                    comments: []
-                },
-                {
-                    id: 2,
-                    title: "Will the S&P 500 reach 7000 by mid-2025?",
-                    description: "S&P 500 index reaching 7000 points by June 30, 2025",
-                    type: "binary",
-                    endTime: new Date('2025-06-30T23:59:59').getTime(),
-                    options: [
-                        { 
-                            name: "Yes", 
-                            yesPrice: 55, 
-                            noPrice: 45, 
-                            volume: 0, 
-                            priceHistory: [[now, 55]],
-                            liquidity: { yes: 1000, no: 1000 }
-                        }
-                    ],
-                    resolved: false,
-                    totalVolume: 0,
-                    payouts: [],
-                    comments: []
-                }
-            ]
+            markets: []
         };
     },
 
     async getMarkets() {
-        // Try server first
         if (this.useServer) {
             try {
                 const response = await fetch(`${API_URL}/markets`, {
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(5000)
                 });
                 
                 if (response.ok) {
@@ -137,7 +191,6 @@ const Storage = {
             }
         }
         
-        // Fallback to localStorage
         const data = this.loadData();
         console.log('📦 Loaded markets from localStorage:', data.markets.length);
         return data.markets || [];
@@ -150,11 +203,12 @@ const Storage = {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(markets),
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(5000)
                 });
                 
                 if (response.ok) {
                     console.log('✅ Saved markets to server');
+                    // Socket.io will notify other clients automatically
                     return true;
                 }
             } catch (error) {
@@ -163,7 +217,6 @@ const Storage = {
             }
         }
         
-        // Fallback to localStorage
         const data = this.loadData();
         data.markets = markets;
         const result = this.saveData(data);
@@ -171,11 +224,42 @@ const Storage = {
         return result;
     },
 
+    // New: Save single market (atomic operation)
+    async saveMarket(market) {
+        if (this.useServer) {
+            try {
+                const response = await fetch(`${API_URL}/markets/${market.id}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(market),
+                    signal: AbortSignal.timeout(5000)
+                });
+                
+                if (response.ok) {
+                    console.log('✅ Saved market to server:', market.id);
+                    return true;
+                }
+            } catch (error) {
+                console.warn('Server unavailable for market save');
+                this.useServer = false;
+            }
+        }
+        
+        // Fallback: save all markets
+        const markets = await this.getMarkets();
+        const index = markets.findIndex(m => m.id === market.id);
+        if (index !== -1) {
+            markets[index] = market;
+            return await this.saveMarkets(markets);
+        }
+        return false;
+    },
+
     async getAccount(username) {
         if (this.useServer) {
             try {
                 const response = await fetch(`${API_URL}/accounts/${username}`, {
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(5000)
                 });
                 
                 if (response.ok) {
@@ -193,7 +277,6 @@ const Storage = {
             }
         }
         
-        // Fallback to localStorage
         const data = this.loadData();
         const account = data.accounts[username] || null;
         console.log('📦 Loaded account from localStorage:', username);
@@ -204,7 +287,7 @@ const Storage = {
         if (this.useServer) {
             try {
                 const response = await fetch(`${API_URL}/accounts`, {
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(5000)
                 });
                 
                 if (response.ok) {
@@ -218,7 +301,6 @@ const Storage = {
             }
         }
         
-        // Fallback to localStorage
         const data = this.loadData();
         console.log('📦 Loaded accounts from localStorage');
         return data.accounts || {};
@@ -231,7 +313,7 @@ const Storage = {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(accountData),
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(5000)
                 });
                 
                 if (response.ok) {
@@ -244,7 +326,6 @@ const Storage = {
             }
         }
         
-        // Fallback to localStorage
         const data = this.loadData();
         data.accounts[username] = accountData;
         const result = this.saveData(data);
@@ -286,11 +367,12 @@ const Storage = {
                         profilePicture: account.profilePicture || '👤',
                         text: text
                     }),
-                    signal: AbortSignal.timeout(3000)
+                    signal: AbortSignal.timeout(5000)
                 });
                 
                 if (response.ok) {
                     console.log('✅ Added comment to server');
+                    // Socket.io will broadcast to other clients
                     return true;
                 }
             } catch (error) {
@@ -330,3 +412,10 @@ const Storage = {
         return markets.find(m => m.id === marketId);
     }
 };
+
+// Initialize WebSocket on page load
+if (typeof io !== 'undefined') {
+    Storage.initWebSocket();
+} else {
+    console.warn('⚠️ Socket.io not loaded. Add: <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>');
+}
